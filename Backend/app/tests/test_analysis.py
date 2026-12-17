@@ -286,6 +286,57 @@ def test_missing_company_does_not_lower_the_score(monkeypatch: pytest.MonkeyPatc
     assert "fake" not in json.dumps(result).lower()
 
 
+def test_audit_keeps_items_when_canonicalize_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def llm(system: str, user: str) -> tuple[dict, int]:
+        data = json.loads(user.split("\n\nValidation error:", 1)[0])
+        if "experience_text" in data:
+            return {
+                "entries": [
+                    {
+                        "company": "Acme",
+                        "title": "Engineer",
+                        "start": "2020-01",
+                        "end": "2022-01",
+                        "bullets": ["Built APIs with Python"],
+                    }
+                ]
+            }, 1
+        return _llm(system, user)
+
+    class FailingCanonical(Tools):
+        def call(self, tool: str, args: dict) -> dict:
+            if tool == "canonicalize_skill":
+                raise ToolFailure(400)
+            return super().call(tool, args)
+
+    document = Document()
+    document.add_paragraph("Skills")
+    document.add_paragraph("Python and FastAPI")
+    document.add_paragraph("Experience")
+    document.add_paragraph("Engineer at Acme")
+    buffer = BytesIO()
+    document.save(buffer)
+    with TestClient(app) as client:
+        headers = {"Authorization": f"Bearer {register(client, 'audit@example.com')}"}
+        monkeypatch.setattr("app.api.analyses.execute_analysis", lambda _analysis_id: None)
+        monkeypatch.setattr("app.mcp_client.RedisLimiter.allow", lambda self, tool: None)
+        created = client.post(
+            "/api/analyses",
+            headers=headers,
+            data={"jd_text": "Requirements\nPython\nFastAPI\n", "github_username": "octocat"},
+            files={"resume": ("resume.docx", buffer.getvalue(), DOCX_TYPE)},
+        )
+        assert created.status_code == 202, created.text
+        execute_analysis(created.json()["job_id"], transport=FailingCanonical(), llm=llm)
+        finished = client.get(f"/api/analyses/{created.json()['job_id']}", headers=headers)
+    assert finished.status_code == 200, finished.text
+    result = finished.json()["result"]
+    skills = {item["skill"]: item["status"] for item in result["audit"]}
+    assert skills["Frobnicator"] == "missing"
+    assert result["partial"] is False
+    assert result["action_plan"]["items"][0]["skill"] == "Frobnicator"
+
+
 def test_github_tool_failure_keeps_a_partial_result(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.mcp_client._sleep", lambda _seconds: None)
 

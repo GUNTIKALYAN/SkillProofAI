@@ -31,7 +31,11 @@
     {"name": "PostgreSQL", "category": "database"},
     {"name": "Redis", "category": "database"},
     {"name": "Git", "category": "tool"},
-    {"name": "AWS", "category": "cloud"}
+    {"name": "AWS", "category": "cloud"},
+    {"name": "C#", "category": "language"},
+    {"name": ".NET Core", "category": "framework"},
+    {"name": "Azure", "category": "cloud"},
+    {"name": "Azure Databricks", "category": "tool"}
   ],
   "aliases": [
     {"name": "numpy", "skill": "NumPy"},
@@ -49,7 +53,10 @@
     {"name": "rest api", "skill": "REST"},
     {"name": "restful api", "skill": "REST"},
     {"name": "golang", "skill": "Go"},
-    {"name": "reactjs", "skill": "React"}
+    {"name": "reactjs", "skill": "React"},
+    {"name": "csharp", "skill": "C#"},
+    {"name": "dotnet", "skill": ".NET Core"},
+    {"name": "databricks", "skill": "Azure Databricks"}
   ],
   "part_of": [
     {"source": "NumPy", "target": "Machine Learning", "weight": 0.6},
@@ -77,7 +84,8 @@
     {"source": "pandas", "target": "Python", "weight": 0.6},
     {"source": "scikit-learn", "target": "Python", "weight": 0.6},
     {"source": "PyTorch", "target": "Python", "weight": 0.6},
-    {"source": "TensorFlow", "target": "Python", "weight": 0.6}
+    {"source": "TensorFlow", "target": "Python", "weight": 0.6},
+    {"source": ".NET Core", "target": "C#", "weight": 0.7}
   ],
   "related_to": [
     {"source": "FastAPI", "target": "REST", "weight": 0.5},
@@ -86,6 +94,9 @@
     {"source": "PyTorch", "target": "TensorFlow", "weight": 0.5},
     {"source": "NumPy", "target": "pandas", "weight": 0.6},
     {"source": "Redis", "target": "PostgreSQL", "weight": 0.4},
-    {"source": "AWS", "target": "Docker", "weight": 0.4}
+    {"source": "AWS", "target": "Docker", "weight": 0.4},
+    {"source": "Azure", "target": "AWS", "weight": 0.4},
+    {"source": "Azure Databricks", "target": "Azure", "weight": 0.5},
+    {"source": "Azure Databricks", "target": "Data Science", "weight": 0.5}
   ]
 }

@@ -5,7 +5,6 @@ The MCP server listens on port 8010.
 """
 
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -15,8 +14,8 @@ from pathlib import Path
 
 API_PORT = "8002"
 MCP_PORT = "8010"
-MCP_CONTAINER = "skillproof-mcp"
-NEO4J_CONTAINER = "skillproof-neo4j"
+APP_CONTAINERS = ("skillproof-gateway", "skillproof-backend")
+DEPENDENCIES = ("postgres", "redis", "neo4j", "mcp")
 
 
 def _libpq_dir() -> Path | None:
@@ -52,55 +51,33 @@ def _load_env(path: Path, env: dict[str, str]) -> None:
             env[key] = value
 
 
-def _port_open(port: int) -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", port), 1):
-            return True
-    except OSError:
-        return False
-
-
-def _container_health(name: str) -> str:
-    result = subprocess.run(
-        ["docker", "inspect", "-f", "{{.State.Health.Status}}", name],
-        capture_output=True,
-        text=True,
-    )
+def _compose(root: Path, *args: str) -> None:
+    result = subprocess.run(["docker", "compose", *args], cwd=root)
     if result.returncode != 0:
-        return ""
-    return result.stdout.strip()
+        raise SystemExit("Docker dependencies did not start. Start Docker Desktop and run this again.")
 
 
-def _docker_start(name: str) -> None:
-    started = subprocess.run(["docker", "start", name], capture_output=True, text=True)
-    if started.returncode != 0:
-        raise SystemExit(f"{name} is not running. Start Docker, then run: docker start {name}")
+def _stop_compose_app() -> None:
+    subprocess.run(["docker", "update", "--restart=no", *APP_CONTAINERS], capture_output=True, text=True)
+    subprocess.run(["docker", "stop", *APP_CONTAINERS], capture_output=True, text=True)
 
 
-def _ensure_neo4j() -> None:
-    if _container_health(NEO4J_CONTAINER) == "healthy":
-        return
-    _docker_start(NEO4J_CONTAINER)
-    for _ in range(40):
-        if _container_health(NEO4J_CONTAINER) == "healthy":
-            return
-        time.sleep(2)
-    raise SystemExit("Neo4j did not become ready.")
+def _ensure_dependencies(root: Path) -> None:
+    _stop_compose_app()
+    _compose(root, "up", "-d", "--wait", "--wait-timeout", "180", *DEPENDENCIES)
 
 
-def _ensure_mcp(env: dict[str, str]) -> None:
-    uri = env.get("NEO4J_URI", "")
-    if not uri.startswith("neo4j+s://"):
-        _ensure_neo4j()
-    port = int(MCP_PORT)
-    if _port_open(port):
-        return
-    _docker_start(MCP_CONTAINER)
-    for _ in range(30):
-        if _port_open(port):
-            return
-        time.sleep(1)
-    raise SystemExit(f"MCP server did not open port {MCP_PORT}.")
+def _host_services(env: dict[str, str]) -> None:
+    env["MCP_URL"] = f"http://127.0.0.1:{MCP_PORT}/mcp"
+    env["MCP_PROBE"] = "true"
+    env["BACKEND_URL"] = f"http://127.0.0.1:{API_PORT}"
+    env["REDIS_URL"] = "redis://127.0.0.1:6379/0"
+    database = env.get("DATABASE_URL", "")
+    database = database.replace("@postgres:", "@127.0.0.1:")
+    database = database.replace("@localhost:5432/", "@127.0.0.1:5433/")
+    database = database.replace("@127.0.0.1:5432/", "@127.0.0.1:5433/")
+    if database:
+        env["DATABASE_URL"] = database
 
 
 def _wait_for_api(process: subprocess.Popen[bytes]) -> None:
@@ -138,11 +115,8 @@ def main() -> int:
         raise SystemExit(f"Gateway app not found at {gateway}")
     env = os.environ.copy()
     _load_env(root / ".env", env)
-    _ensure_mcp(env)
-    # Port 8001 is another local service. This app's MCP server is on 8010.
-    env["MCP_URL"] = f"http://127.0.0.1:{MCP_PORT}/mcp"
-    env["MCP_PROBE"] = "true"
-    env["BACKEND_URL"] = f"http://127.0.0.1:{API_PORT}"
+    _ensure_dependencies(root)
+    _host_services(env)
     env["FRONTEND_DIR"] = str(root / "Frontend")
     libpq = _libpq_dir()
     if libpq is not None:

@@ -99,6 +99,22 @@ def test_explain_and_related_skills() -> None:
     assert "REST" in names
 
 
+def test_job_skills_are_in_the_graph() -> None:
+    store = _store()
+    dotnet = canonicalize(store, "dotnet")
+    databricks = canonicalize(store, "databricks")
+    scored = score_match(store, [(".NET Core", "required"), ("Azure Databricks", "required")], ["Python"])
+
+    assert dotnet.known is True
+    assert dotnet.canonical == ".NET Core"
+    assert databricks.known is True
+    assert databricks.canonical == "Azure Databricks"
+    assert {item.skill: item.kind for item in scored.breakdown} == {
+        ".NET Core": "missing",
+        "Azure Databricks": "missing",
+    }
+
+
 def test_cypher_reads_are_parameterised() -> None:
     assert "$key" in RESOLVE
     assert "f'" not in RESOLVE

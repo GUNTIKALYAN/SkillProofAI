@@ -217,7 +217,11 @@ def _unsupported(state: dict) -> list[dict]:
     flags: list[dict] = []
     for entry in entries:
         for part in _parts(entry.get("bullets") or []):
-            found = call_tool("canonicalize_skill", {"text": part}, "skill_audit")
+            try:
+                found = call_tool("canonicalize_skill", {"text": part}, "skill_audit")
+            except McpError as exc:
+                logger.error("unsupported skill check stopped error=%s", type(exc).__name__)
+                return flags
             canonical = found.get("canonical")
             if not found.get("known") or not isinstance(canonical, str):
                 continue
